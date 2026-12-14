@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.BatteryManager;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -225,11 +226,78 @@ public class MainActivity extends Activity {
             return;
         }
 
+        if (asksToOpen && openAnyInstalledApp(normalized)) {
+            return;
+        }
+
+        if (handleAccessibilityCommand(spokenText, normalized)) {
+            return;
+        }
+
         if (handleDeviceCommand(normalized)) {
             return;
         }
 
         sendToUltron(spokenText);
+    }
+
+    // Abre qualquer aplicativo que tenha um ícone de inicialização no aparelho.
+    private boolean openAnyInstalledApp(String command) {
+        android.content.pm.PackageManager pm = getPackageManager();
+        for (android.content.pm.ApplicationInfo app : pm.getInstalledApplications(0)) {
+            Intent launch = pm.getLaunchIntentForPackage(app.packageName);
+            if (launch == null) continue;
+            CharSequence labelValue = pm.getApplicationLabel(app);
+            String label = Normalizer.normalize(labelValue.toString().toLowerCase(Locale.ROOT),
+                    Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+            if (!label.isEmpty() && command.contains(label)) {
+                try {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(launch);
+                    status.setText("Abrindo " + labelValue + "...");
+                } catch (Exception e) {
+                    status.setText("Não foi possível abrir " + labelValue + ".");
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Interações na tela só são executadas após o usuário habilitar o serviço nas configurações.
+    private boolean handleAccessibilityCommand(String spokenText, String normalized) {
+        if (normalized.contains("leia a tela") || normalized.contains("ler a tela")
+                || normalized.contains("o que aparece na tela")) {
+            String content = UltronAccessibilityService.readVisibleText();
+            if (content == null || content.trim().isEmpty()) {
+                answerLocally("Não consegui ler o conteúdo desta tela. Confira se a Acessibilidade do Ultron está ativada.");
+            } else {
+                answerLocally("Na tela aparece: " + content);
+            }
+            return true;
+        }
+        String lower = spokenText.toLowerCase(new Locale("pt", "BR"));
+        int clickAt = lower.indexOf("toque em ");
+        if (clickAt < 0) clickAt = lower.indexOf("clique em ");
+        if (clickAt >= 0) {
+            int start = lower.indexOf(" em ", clickAt) + 4;
+            String target = spokenText.substring(Math.min(start, spokenText.length())).trim();
+            boolean clicked = UltronAccessibilityService.clickVisibleText(target);
+            answerLocally(clicked ? "Toquei em " + target + "." :
+                    "Não encontrei " + target + " na tela. Verifique se a Acessibilidade está ativada.");
+            return true;
+        }
+        int typeAt = lower.indexOf("digite ");
+        if (typeAt < 0) typeAt = lower.indexOf("escreva ");
+        if (typeAt >= 0) {
+            int start = lower.indexOf(' ', typeAt) + 1;
+            String value = spokenText.substring(Math.min(start, spokenText.length())).trim();
+            boolean typed = UltronAccessibilityService.typeIntoFocusedField(value);
+            answerLocally(typed ? "Texto digitado no campo selecionado." :
+                    "Não encontrei um campo de texto selecionado ou a Acessibilidade não está ativada.");
+            return true;
+        }
+        return false;
     }
 
     // Consultas e ajustes locais simples; não dependem da internet.
