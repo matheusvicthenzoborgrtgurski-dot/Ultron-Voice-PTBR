@@ -20,6 +20,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.speech.tts.TextToSpeech;
+import android.media.AudioManager;
+import android.content.IntentFilter;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -223,7 +225,68 @@ public class MainActivity extends Activity {
             return;
         }
 
+        if (handleDeviceCommand(normalized)) {
+            return;
+        }
+
         sendToUltron(spokenText);
+    }
+
+    // Consultas e ajustes locais simples; não dependem da internet.
+    private boolean handleDeviceCommand(String command) {
+        AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+
+        if (command.contains("bateria")) {
+            Intent battery = registerReceiver(null,
+                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery == null) {
+                answerLocally("Não consegui consultar a bateria.");
+                return true;
+            }
+            int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            if (level >= 0 && scale > 0) {
+                int percent = Math.round(level * 100f / scale);
+                answerLocally("A bateria está em " + percent + " por cento.");
+            } else {
+                answerLocally("Não consegui ler o nível da bateria.");
+            }
+            return true;
+        }
+
+        if (command.contains("volume")) {
+            if (audio == null) {
+                answerLocally("O controle de volume não está disponível.");
+                return true;
+            }
+            if (command.contains("aument") || command.contains("mais alto")
+                    || command.contains("subir")) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                        AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+                answerLocally("Aumentei um nível do volume de mídia.");
+            } else if (command.contains("diminu") || command.contains("abaix")
+                    || command.contains("mais baixo") || command.contains("reduz")) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                        AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+                answerLocally("Diminui um nível do volume de mídia.");
+            } else {
+                int current = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                int maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                answerLocally("O volume de mídia está em " + current
+                        + " de " + maximum + ".");
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void answerLocally(String answer) {
+        transcript.setText("Ultron: " + answer);
+        status.setText("Comando executado no celular.");
+        listenButton.setEnabled(true);
+        if (ttsReady && tts != null) {
+            tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "ultron-local");
+        }
     }
 
     // Somente aplicativos explicitamente permitidos podem ser iniciados por voz.
