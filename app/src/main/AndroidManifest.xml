@@ -13,6 +13,18 @@
         android:label="Ultron Voice PT-BR"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
+        <service
+            android:name=".UltronAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="false"
+            android:label="Ultron Voice - Acessibilidade">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/ultron_accessibility_service" />
+        </service>
         <activity
             android:name=".MainActivity"
             android:exported="true">
