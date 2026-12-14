@@ -244,10 +244,13 @@ public class MainActivity extends Activity {
     // Abre qualquer aplicativo que tenha um ícone de inicialização no aparelho.
     private boolean openAnyInstalledApp(String command) {
         android.content.pm.PackageManager pm = getPackageManager();
-        for (android.content.pm.ApplicationInfo app : pm.getInstalledApplications(0)) {
-            Intent launch = pm.getLaunchIntentForPackage(app.packageName);
+        Intent launcherQuery = new Intent(Intent.ACTION_MAIN);
+        launcherQuery.addCategory(Intent.CATEGORY_LAUNCHER);
+        for (android.content.pm.ResolveInfo info : pm.queryIntentActivities(launcherQuery, 0)) {
+            String packageName = info.activityInfo.packageName;
+            Intent launch = pm.getLaunchIntentForPackage(packageName);
             if (launch == null) continue;
-            CharSequence labelValue = pm.getApplicationLabel(app);
+            CharSequence labelValue = info.loadLabel(pm);
             String label = Normalizer.normalize(labelValue.toString().toLowerCase(Locale.ROOT),
                     Normalizer.Form.NFD).replaceAll("\\p{M}", "");
             if (!label.isEmpty() && command.replace(" ", "").contains(label.replace(" ", ""))) {
