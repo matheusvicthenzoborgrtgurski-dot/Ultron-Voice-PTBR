@@ -250,7 +250,7 @@ public class MainActivity extends Activity {
             CharSequence labelValue = pm.getApplicationLabel(app);
             String label = Normalizer.normalize(labelValue.toString().toLowerCase(Locale.ROOT),
                     Normalizer.Form.NFD).replaceAll("\\p{M}", "");
-            if (!label.isEmpty() && command.contains(label)) {
+            if (!label.isEmpty() && command.replace(" ", "").contains(label.replace(" ", ""))) {
                 try {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(launch);
@@ -384,6 +384,9 @@ public class MainActivity extends Activity {
         } else if (command.contains("telefone") || command.contains("discador")) {
             directIntent = new Intent(Intent.ACTION_DIAL);
             appName = "Telefone";
+        } else if (command.contains("acessibilidade")) {
+            directIntent = new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            appName = "Configurações de Acessibilidade";
         }
 
         if (packageName == null && directIntent == null) return false;
