@@ -199,10 +199,13 @@ public class MainActivity extends Activity {
 
         boolean asksToOpen = normalized.contains("abra")
                 || normalized.contains("abrir")
-                || normalized.contains("abre");
-        boolean mentionsBrowser = normalized.contains("navegador");
+                || normalized.contains("abre")
+                || normalized.contains("inicie")
+                || normalized.contains("iniciar")
+                || normalized.contains("executar")
+                || normalized.contains("execute");
 
-        if (asksToOpen && mentionsBrowser) {
+        if (asksToOpen && normalized.contains("navegador")) {
             try {
                 Intent browserIntent = new Intent(
                         Intent.ACTION_VIEW, Uri.parse("https://www.google.com"));
@@ -216,7 +219,61 @@ public class MainActivity extends Activity {
             return;
         }
 
+        if (asksToOpen && openAllowedApp(normalized)) {
+            return;
+        }
+
         sendToUltron(spokenText);
+    }
+
+    // Somente aplicativos explicitamente permitidos podem ser iniciados por voz.
+    private boolean openAllowedApp(String command) {
+        String packageName = null;
+        String appName = null;
+        Intent directIntent = null;
+
+        if (command.contains("whatsapp") || command.contains("whats app")) {
+            packageName = "com.whatsapp";
+            appName = "WhatsApp";
+        } else if (command.contains("youtube")) {
+            packageName = "com.google.android.youtube";
+            appName = "YouTube";
+        } else if (command.contains("google maps") || command.contains("google mapas")
+                || command.contains("mapas")) {
+            packageName = "com.google.android.apps.maps";
+            appName = "Google Maps";
+        } else if (command.contains("camera") || command.contains("câmera")) {
+            directIntent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+            appName = "Câmera";
+        } else if (command.contains("configuracoes") || command.contains("configuracao")
+                || command.contains("configurações") || command.contains("configuração")
+                || command.contains("ajustes")) {
+            directIntent = new Intent(android.provider.Settings.ACTION_SETTINGS);
+            appName = "Configurações";
+        } else if (command.contains("telefone") || command.contains("discador")) {
+            directIntent = new Intent(Intent.ACTION_DIAL);
+            appName = "Telefone";
+        }
+
+        if (packageName == null && directIntent == null) return false;
+
+        try {
+            Intent launch = directIntent;
+            if (packageName != null) {
+                launch = getPackageManager().getLaunchIntentForPackage(packageName);
+            }
+            if (launch == null) {
+                status.setText(appName + " não está instalado ou disponível.");
+                Toast.makeText(this, appName + " não encontrado.", Toast.LENGTH_LONG).show();
+                return true;
+            }
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            status.setText("Abrindo " + appName + "...");
+        } catch (Exception e) {
+            status.setText("Não foi possível abrir " + appName + ".");
+        }
+        return true;
     }
 
     private void sendToUltron(String spokenText) {
