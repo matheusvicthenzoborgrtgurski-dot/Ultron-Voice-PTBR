@@ -7,6 +7,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -20,6 +21,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.text.Normalizer;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
@@ -160,10 +162,36 @@ public class MainActivity extends Activity {
         if (values != null && !values.isEmpty()) {
             transcript.setText(values.get(0));
             status.setText("Voz reconhecida em português.");
+            handleVoiceCommand(values.get(0));
         } else {
             status.setText("Não consegui entender. Tente novamente.");
         }
         listenButton.setEnabled(true);
+    }
+
+
+    private void handleVoiceCommand(String spokenText) {
+        String normalized = Normalizer.normalize(
+                spokenText.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "");
+
+        boolean asksToOpen = normalized.contains("abra")
+                || normalized.contains("abrir")
+                || normalized.contains("abre");
+        boolean mentionsBrowser = normalized.contains("navegador");
+
+        if (asksToOpen && mentionsBrowser) {
+            try {
+                Intent browserIntent = new Intent(
+                        Intent.ACTION_VIEW, Uri.parse("https://www.google.com"));
+                startActivity(browserIntent);
+                status.setText("Abrindo o navegador...");
+            } catch (Exception e) {
+                status.setText("Não encontrei um navegador disponível.");
+                Toast.makeText(this, "Instale ou habilite um navegador.",
+                        Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private void copyTranscript() {
