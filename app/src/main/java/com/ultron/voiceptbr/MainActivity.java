@@ -19,6 +19,18 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.speech.tts.TextToSpeech;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 import java.util.ArrayList;
 import java.text.Normalizer;
@@ -30,11 +42,21 @@ public class MainActivity extends Activity {
     private TextView status;
     private TextView transcript;
     private Button listenButton;
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private static final String ULTRON_API = "http://127.0.0.1:8000/v1/ultron/reply";
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         buildScreen();
+        tts = new TextToSpeech(this, result -> {
+            if (result == TextToSpeech.SUCCESS) {
+                int languageResult = tts.setLanguage(new Locale("pt", "BR"));
+                ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA
+                        && languageResult != TextToSpeech.LANG_NOT_SUPPORTED;
+            }
+        });
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             status.setText("Reconhecimento de voz indisponível neste aparelho.");
             listenButton.setEnabled(false);
@@ -191,7 +213,86 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Instale ou habilite um navegador.",
                         Toast.LENGTH_LONG).show();
             }
+            return;
         }
+
+        sendToUltron(spokenText);
+    }
+
+    private void sendToUltron(String spokenText) {
+        status.setText("Enviando para o Ultron...");
+        listenButton.setEnabled(false);
+
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                JSONObject message = new JSONObject();
+                message.put("role", "user");
+                message.put("content", spokenText);
+
+                JSONArray messages = new JSONArray();
+                messages.put(message);
+
+                JSONObject payload = new JSONObject();
+                payload.put("conversation_id", "voice");
+                payload.put("messages", messages);
+
+                connection = (HttpURLConnection) new URL(ULTRON_API).openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(90000);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+
+                byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(body);
+                }
+
+                int code = connection.getResponseCode();
+                InputStream stream = code >= 200 && code < 300
+                        ? connection.getInputStream() : connection.getErrorStream();
+                StringBuilder response = new StringBuilder();
+                if (stream != null) {
+                    try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            response.append(line);
+                        }
+                    }
+                }
+                if (code < 200 || code >= 300) {
+                    throw new Exception("Servidor respondeu HTTP " + code);
+                }
+
+                JSONObject json = new JSONObject(response.toString());
+                String answer = json.optString("text", "").trim();
+                if (answer.isEmpty()) answer = "Recebi sua mensagem, mas não veio texto na resposta.";
+
+                final String finalAnswer = answer;
+                runOnUiThread(() -> {
+                    transcript.setText("Você: " + spokenText + "\n\nUltron: " + finalAnswer);
+                    status.setText("Ultron respondeu.");
+                    listenButton.setEnabled(true);
+                    if (ttsReady && tts != null) {
+                        tts.speak(finalAnswer, TextToSpeech.QUEUE_FLUSH, null, "ultron-reply");
+                    }
+                });
+            } catch (Exception e) {
+                final String error = e.getMessage() == null
+                        ? "Falha ao conectar ao servidor." : e.getMessage();
+                runOnUiThread(() -> {
+                    status.setText("Não consegui falar com o servidor Ultron.");
+                    transcript.setText("Você: " + spokenText
+                            + "\n\nErro: " + error
+                            + "\n\nConfira se o servidor está ativo no Termux.");
+                    listenButton.setEnabled(true);
+                });
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }).start();
     }
 
     private void copyTranscript() {
@@ -238,6 +339,11 @@ public class MainActivity extends Activity {
         if (recognizer != null) {
             recognizer.destroy();
             recognizer = null;
+        }
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+            tts = null;
         }
         super.onDestroy();
     }
