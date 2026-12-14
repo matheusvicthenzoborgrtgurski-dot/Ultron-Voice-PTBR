@@ -1,0 +1,216 @@
+package com.ultron.voiceptbr;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+    private static final int REQUEST_AUDIO = 41;
+    private SpeechRecognizer recognizer;
+    private TextView status;
+    private TextView transcript;
+    private Button listenButton;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        buildScreen();
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.setText("Reconhecimento de voz indisponível neste aparelho.");
+            listenButton.setEnabled(false);
+            return;
+        }
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle params) {
+                status.setText("Pode falar em português...");
+            }
+            @Override public void onBeginningOfSpeech() {
+                status.setText("Ouvindo...");
+            }
+            @Override public void onRmsChanged(float rmsdB) { }
+            @Override public void onBufferReceived(byte[] buffer) { }
+            @Override public void onEndOfSpeech() {
+                status.setText("Processando voz...");
+            }
+            @Override public void onError(int error) {
+                status.setText(errorMessage(error));
+                listenButton.setEnabled(true);
+            }
+            @Override public void onResults(Bundle results) {
+                showResults(results);
+            }
+            @Override public void onPartialResults(Bundle partialResults) {
+                ArrayList<String> values = partialResults.getStringArrayList(
+                    SpeechRecognizer.RESULTS_RECOGNITION);
+                if (values != null && !values.isEmpty()) {
+                    transcript.setText(values.get(0));
+                }
+            }
+            @Override public void onEvent(int eventType, Bundle params) { }
+        });
+    }
+
+    private void buildScreen() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(24, 28, 24, 24);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setBackgroundColor(0xFF101522);
+
+        TextView title = new TextView(this);
+        title.setText("ULTRON VOICE");
+        title.setTextColor(0xFF72E6D1);
+        title.setTextSize(26);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Reconhecimento de voz • Português brasileiro");
+        subtitle.setTextColor(0xFFCFD8E8);
+        subtitle.setTextSize(14);
+        subtitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
+        subParams.topMargin = 10;
+        root.addView(subtitle, subParams);
+
+        status = new TextView(this);
+        status.setText("Pronto para ouvir.");
+        status.setTextColor(0xFF72E6D1);
+        status.setTextSize(16);
+        status.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = 30;
+        root.addView(status, statusParams);
+
+        listenButton = new Button(this);
+        listenButton.setText("FALAR COM ULTRON");
+        LinearLayout.LayoutParams listenParams = new LinearLayout.LayoutParams(-1, -2);
+        listenParams.topMargin = 20;
+        root.addView(listenButton, listenParams);
+        listenButton.setOnClickListener(v -> beginListening());
+
+        ScrollView scroll = new ScrollView(this);
+        transcript = new TextView(this);
+        transcript.setText("Sua transcrição aparecerá aqui.");
+        transcript.setTextColor(0xFFFFFFFF);
+        transcript.setTextSize(18);
+        transcript.setPadding(16, 16, 16, 16);
+        transcript.setBackgroundColor(0xFF202A3A);
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        scrollParams.topMargin = 24;
+        root.addView(scroll, scrollParams);
+        scroll.addView(transcript);
+
+        Button copyButton = new Button(this);
+        copyButton.setText("COPIAR TRANSCRIÇÃO");
+        root.addView(copyButton, new LinearLayout.LayoutParams(-1, -2));
+        copyButton.setOnClickListener(v -> copyTranscript());
+
+        setContentView(root);
+    }
+
+    private void beginListening() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+            return;
+        }
+        if (recognizer == null) return;
+        transcript.setText("");
+        listenButton.setEnabled(false);
+        status.setText("Preparando microfone...");
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR");
+        intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        try {
+            recognizer.startListening(intent);
+        } catch (Exception e) {
+            status.setText("Não foi possível iniciar o reconhecimento.");
+            listenButton.setEnabled(true);
+        }
+    }
+
+    private void showResults(Bundle results) {
+        ArrayList<String> values = results.getStringArrayList(
+                SpeechRecognizer.RESULTS_RECOGNITION);
+        if (values != null && !values.isEmpty()) {
+            transcript.setText(values.get(0));
+            status.setText("Voz reconhecida em português.");
+        } else {
+            status.setText("Não consegui entender. Tente novamente.");
+        }
+        listenButton.setEnabled(true);
+    }
+
+    private void copyTranscript() {
+        String value = transcript.getText().toString();
+        if (value.isEmpty() || value.equals("Sua transcrição aparecerá aqui.")) {
+            Toast.makeText(this, "Ainda não há transcrição.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ClipboardManager clipboard =
+                (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("Ultron transcript", value));
+        Toast.makeText(this, "Transcrição copiada.", Toast.LENGTH_SHORT).show();
+    }
+
+    private String errorMessage(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_AUDIO: return "Erro ao capturar áudio.";
+            case SpeechRecognizer.ERROR_CLIENT: return "Erro no serviço de voz.";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "Permissão do microfone necessária.";
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "Verifique a conexão com a internet.";
+            case SpeechRecognizer.ERROR_NO_MATCH: return "Não entendi. Tente falar novamente.";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "Reconhecimento ocupado. Tente novamente.";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "Não detectei fala.";
+            default: return "Falha no reconhecimento. Tente novamente.";
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_AUDIO && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            beginListening();
+        } else if (requestCode == REQUEST_AUDIO) {
+            status.setText("Permissão do microfone não concedida.");
+            listenButton.setEnabled(true);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (recognizer != null) {
+            recognizer.destroy();
+            recognizer = null;
+        }
+        super.onDestroy();
+    }
+}
