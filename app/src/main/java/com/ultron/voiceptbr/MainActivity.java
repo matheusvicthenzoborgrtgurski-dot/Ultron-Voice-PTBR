@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private static final String ULTRON_API = "http://127.0.0.1:8000/v1/chat/completions";
+    private static volatile MainActivity activeInstance;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -196,6 +197,18 @@ public class MainActivity extends Activity {
 
 
     private void handleVoiceCommand(String spokenText) {
+        String chatQuestion = extractChatGPTQuestion(spokenText);
+        if (chatQuestion != null) {
+            if (!UltronAccessibilityService.isEnabled()) {
+                answerLocally("Ative a Acessibilidade do Ultron Voice nas configurações do Android.");
+            } else {
+                status.setText("Abrindo o ChatGPT para enviar sua pergunta...");
+                boolean started = UltronAccessibilityService.startChatGPTQuestion(this, chatQuestion);
+                if (!started) answerLocally("Não consegui abrir o aplicativo oficial do ChatGPT.");
+            }
+            return;
+        }
+
         String normalized = Normalizer.normalize(
                 spokenText.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "");
@@ -413,6 +426,41 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    private String extractChatGPTQuestion(String spokenText) {
+        String lower = spokenText.toLowerCase(new Locale("pt", "BR"));
+        int at = lower.indexOf("chatgpt");
+        if (at < 0) return null;
+        String before = lower.substring(0, at);
+        if (!(before.contains("pergunte") || before.contains("perguntar")
+                || before.contains("pergunta") || before.contains("consulte"))) return null;
+        int start = at + "chatgpt".length();
+        while (start < spokenText.length()
+                && (spokenText.charAt(start) == ':' || spokenText.charAt(start) == ','
+                || Character.isWhitespace(spokenText.charAt(start)))) start++;
+        String question = spokenText.substring(start).trim();
+        if (question.isEmpty()) return null;
+        return question;
+    }
+
+    public static void deliverChatGPTAnswer(String answer) {
+        MainActivity activity = activeInstance;
+        if (activity == null || answer == null || answer.trim().isEmpty()) return;
+        activity.runOnUiThread(() -> {
+            activity.transcript.setText("ChatGPT: " + answer);
+            activity.status.setText("Resposta do ChatGPT recebida.");
+            activity.listenButton.setEnabled(true);
+            if (activity.ttsReady && activity.tts != null) {
+                activity.tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "ultron-chatgpt-reply");
+            }
+        });
+    }
+
+    public static void updateChatGPTStatus(String message) {
+        MainActivity activity = activeInstance;
+        if (activity == null || message == null) return;
+        activity.runOnUiThread(() -> activity.status.setText(message));
+    }
+
     private void sendToUltron(String spokenText) {
         status.setText("Enviando para o Ultron...");
         listenButton.setEnabled(false);
@@ -538,7 +586,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        activeInstance = this;
+    }
+
+    @Override
     protected void onDestroy() {
+        if (activeInstance == this) activeInstance = null;
         if (recognizer != null) {
             recognizer.destroy();
             recognizer = null;
