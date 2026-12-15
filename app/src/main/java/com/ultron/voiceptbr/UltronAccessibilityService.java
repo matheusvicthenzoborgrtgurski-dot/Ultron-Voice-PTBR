@@ -216,7 +216,7 @@ public class UltronAccessibilityService extends AccessibilityService {
             if (normalized.startsWith("voce:") || normalized.startsWith("ultron:")) continue;
             line = line.replaceAll("(?i)\\b(copiar|editar mensagem|compartilhar|ler em voz alta)\\b", "").trim();
             if (line.isEmpty()) continue;
-            if (answer.length() > 0) answer.append("\\n");
+            if (answer.length() > 0) answer.append("\n");
             answer.append(line);
         }
         String result = answer.toString().trim();
