@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
     private Button listenButton;
     private TextToSpeech tts;
     private boolean ttsReady = false;
-    private static final String ULTRON_API = "http://127.0.0.1:8000/v1/ultron/reply";
+    private static final String ULTRON_API = "http://127.0.0.1:8000/v1/chat/completions";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -428,8 +428,9 @@ public class MainActivity extends Activity {
                 messages.put(message);
 
                 JSONObject payload = new JSONObject();
-                payload.put("conversation_id", "voice");
+                payload.put("model", "openrouter/auto");
                 payload.put("messages", messages);
+                payload.put("stream", false);
 
                 connection = (HttpURLConnection) new URL(ULTRON_API).openConnection();
                 connection.setRequestMethod("POST");
@@ -461,8 +462,16 @@ public class MainActivity extends Activity {
                 }
 
                 JSONObject json = new JSONObject(response.toString());
-                String answer = json.optString("text", "").trim();
-                if (answer.isEmpty()) answer = "Recebi sua mensagem, mas não veio texto na resposta.";
+                JSONArray choices = json.optJSONArray("choices");
+                JSONObject firstChoice = (choices != null && choices.length() > 0)
+                        ? choices.optJSONObject(0) : null;
+                JSONObject responseMessage = firstChoice != null
+                        ? firstChoice.optJSONObject("message") : null;
+                String answer = responseMessage != null
+                        ? responseMessage.optString("content", "").trim() : "";
+                if (answer.isEmpty()) {
+                    throw new Exception("A API respondeu, mas não trouxe texto em choices[0].message.content.");
+                }
 
                 final String finalAnswer = answer;
                 runOnUiThread(() -> {
