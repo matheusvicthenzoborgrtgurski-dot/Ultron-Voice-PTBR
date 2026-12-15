@@ -434,14 +434,14 @@ public class MainActivity extends Activity {
                 .replaceAll("\\p{M}", "").trim();
 
         // Forma natural: "Ultron, qual é a capital da França?"
-        if (normalized.matches("^ultron(?:[,;:]?\\\\s+).+")) {
-            String question = original.replaceFirst("(?i)^\\\\s*ultron\\\\s*[,;:]?\\\\s*", "").trim();
+        if (normalized.matches("^ultron(?:[,;:]?\\s+).+")) {
+            String question = original.replaceFirst("(?i)^\\s*ultron\\s*[,;:]?\\s*", "").trim();
             return question.isEmpty() ? null : question;
         }
 
         // Mantém compatibilidade com o comando explícito antigo.
         java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-                "chat\\\\s*(?:gpt|de\\\\s*pt)", java.util.regex.Pattern.CASE_INSENSITIVE);
+                "chat\\s*(?:gpt|de\\s*pt)", java.util.regex.Pattern.CASE_INSENSITIVE);
         java.util.regex.Matcher matcher = pattern.matcher(original);
         if (!matcher.find()) return null;
         String before = normalized.substring(0, Math.min(normalized.length(), matcher.start()));
