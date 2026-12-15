@@ -64,10 +64,6 @@ public class MainActivity extends Activity {
             }
         };
         registerReceiver(wakeReceiver, new android.content.IntentFilter(WakeWordService.ACTION_WAKE_DETECTED));
-        if (getIntent() != null && getIntent().getBooleanExtra("wake_detected", false)) {
-            getIntent().removeExtra("wake_detected");
-            beginListening();
-        }
         tts = new TextToSpeech(this, result -> {
             if (result == TextToSpeech.SUCCESS) {
                 int languageResult = tts.setLanguage(new Locale("pt", "BR"));
@@ -109,6 +105,10 @@ public class MainActivity extends Activity {
             }
             @Override public void onEvent(int eventType, Bundle params) { }
         });
+        if (getIntent() != null && getIntent().getBooleanExtra("wake_detected", false)) {
+            getIntent().removeExtra("wake_detected");
+            beginListening();
+        }
     }
 
     private void buildScreen() {
