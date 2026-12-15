@@ -138,10 +138,7 @@ public class UltronAccessibilityService extends AccessibilityService {
         String normalized = Normalizer.normalize(answer.toLowerCase(Locale.ROOT),
                 Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim();
         return normalized.isEmpty()
-                || normalized.equals("copiar")
-                || normalized.equals("editar")
-                || normalized.equals("compartilhar")
-                || normalized.equals("boa resposta");
+                || normalized.matches("(?:copiar|editar|compartilhar|boa resposta|ma resposta|pensando|pesquisando|\u00e1udio|ler em voz alta|regenerar).*");
     }
 
     private AccessibilityNodeInfo findEditable(AccessibilityNodeInfo node) {
@@ -197,16 +194,34 @@ public class UltronAccessibilityService extends AccessibilityService {
     }
 
     private String textAfterQuestion(String visible, String question) {
-        if (visible == null || question == null) return "";
+        if (visible == null || question == null || question.trim().isEmpty()) return "";
         String lowerVisible = visible.toLowerCase(new Locale("pt", "BR"));
         String lowerQuestion = question.toLowerCase(new Locale("pt", "BR")).trim();
         int at = lowerVisible.lastIndexOf(lowerQuestion);
         if (at < 0) return "";
-        String answer = visible.substring(Math.min(visible.length(), at + question.length())).trim();
-        answer = answer.replaceAll("(?i)(copiar|boa resposta|editar mensagem|compartilhar|\u00e1udio|ler em voz alta)", " ");
-        answer = answer.replaceAll("\\s+", " ").trim();
-        if (answer.length() > 5000) answer = answer.substring(0, 5000);
-        return answer;
+
+        // A resposta vem depois da última ocorrência da pergunta na conversa.
+        String tail = visible.substring(Math.min(visible.length(), at + question.length()));
+        StringBuilder answer = new StringBuilder();
+        String[] lines = tail.split("\\R");
+        for (String raw : lines) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            String normalized = Normalizer.normalize(line.toLowerCase(Locale.ROOT),
+                    Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim();
+
+            // Descarta controles e rótulos da interface, sem remover palavras do conteúdo.
+            if (normalized.matches("^(copiar|editar|compartilhar|boa resposta|ma resposta|"
+                    + "ler em voz alta|regenerar|pesquisar na web|fontes|resposta copiada)$")) continue;
+            if (normalized.startsWith("voce:") || normalized.startsWith("ultron:")) continue;
+            line = line.replaceAll("(?i)\\b(copiar|editar mensagem|compartilhar|ler em voz alta)\\b", "").trim();
+            if (line.isEmpty()) continue;
+            if (answer.length() > 0) answer.append("\\n");
+            answer.append(line);
+        }
+        String result = answer.toString().trim();
+        if (result.length() > 5000) result = result.substring(0, 5000);
+        return result;
     }
 
     public static boolean clickVisibleText(String text) {
