@@ -133,8 +133,20 @@ public final class VoskModelInstaller {
     }
 
     private static boolean isValidModel(File directory) {
-        return new File(directory, "conf/model.conf").isFile()
+        if (directory == null || !directory.isDirectory()) return false;
+
+        // Modern Vosk model layout.
+        boolean modern = new File(directory, "conf/model.conf").isFile()
                 && new File(directory, "am/final.mdl").isFile();
+
+        // Legacy layout used by vosk-model-small-pt-0.3:
+        // final.mdl, mfcc.conf, HCLr.fst and Gr.fst in the model root.
+        boolean legacy = new File(directory, "final.mdl").isFile()
+                && new File(directory, "mfcc.conf").isFile()
+                && new File(directory, "HCLr.fst").isFile()
+                && new File(directory, "Gr.fst").isFile();
+
+        return modern || legacy;
     }
 
     private static void copyRecursively(File source, File target) throws IOException {
