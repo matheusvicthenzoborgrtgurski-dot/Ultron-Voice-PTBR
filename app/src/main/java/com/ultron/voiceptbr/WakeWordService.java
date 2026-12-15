@@ -69,7 +69,10 @@ public class WakeWordService extends Service {
     private void retry() {
         if (!stopped) {
             handler.removeCallbacksAndMessages(null);
-            handler.postDelayed(this::listen, 1000);
+            if (recognizer != null) {
+                try { recognizer.cancel(); } catch (Exception ignored) {}
+            }
+            handler.postDelayed(this::listen, 1200);
         }
     }
 
@@ -99,9 +102,15 @@ public class WakeWordService extends Service {
                 .setContentText("Toque para fazer sua pergunta.")
                 .setContentIntent(pi).setAutoCancel(true);
         getSystemService(NotificationManager.class).notify(502, b.build());
-        sendBroadcast(new Intent(ACTION_WAKE_DETECTED));
+        // Libera o microfone antes de a MainActivity iniciar a escuta da pergunta.
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) {}
+            try { recognizer.destroy(); } catch (Exception ignored) {}
+            recognizer = null;
+        }
         stopForeground(true);
         stopSelf();
+        sendBroadcast(new Intent(ACTION_WAKE_DETECTED));
     }
 
     private Notification ongoingNotification() {
