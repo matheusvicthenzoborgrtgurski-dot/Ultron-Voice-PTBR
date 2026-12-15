@@ -135,6 +135,27 @@ public class MainActivity extends Activity {
         root.addView(listenButton, listenParams);
         listenButton.setOnClickListener(v -> beginListening());
 
+        Button modelButton = new Button(this);
+        modelButton.setText("BAIXAR MODELO OFFLINE (31 MB)");
+        LinearLayout.LayoutParams modelParams = new LinearLayout.LayoutParams(-1, -2);
+        modelParams.topMargin = 8;
+        root.addView(modelButton, modelParams);
+        modelButton.setOnClickListener(v -> {
+            modelButton.setEnabled(false);
+            status.setText("Baixando e preparando o reconhecimento offline...");
+            VoskModelInstaller.install(this, new VoskModelInstaller.Callback() {
+                @Override public void onComplete(java.io.File modelDirectory) {
+                    status.setText("Modelo offline instalado. Próxima etapa: testar a palavra Ultron.");
+                    modelButton.setText("MODELO OFFLINE INSTALADO");
+                    modelButton.setEnabled(true);
+                }
+                @Override public void onError(Exception error) {
+                    status.setText("Falha ao instalar o modelo: " + error.getMessage());
+                    modelButton.setEnabled(true);
+                }
+            });
+        });
+
         ScrollView scroll = new ScrollView(this);
         transcript = new TextView(this);
         transcript.setText("Sua transcrição aparecerá aqui.");
