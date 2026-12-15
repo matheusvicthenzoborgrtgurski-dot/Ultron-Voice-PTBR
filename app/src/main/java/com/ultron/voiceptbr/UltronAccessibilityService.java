@@ -181,16 +181,26 @@ public class UltronAccessibilityService extends AccessibilityService {
 
     private static void collectText(AccessibilityNodeInfo node, StringBuilder out) {
         if (node == null || out.length() > 12000) return;
-        CharSequence text = node.getText();
-        if (text == null || text.length() == 0) text = node.getContentDescription();
-        if (text != null && text.length() > 0) {
-            String value = text.toString().trim();
-            if (!value.isEmpty() && !out.toString().contains(value)) {
-                if (out.length() > 0) out.append("\n");
-                out.append(value);
+
+        // Não usa contentDescription: ele contém rótulos de ícones,
+        // dicas de campos e nomes de botões, não a resposta do assistente.
+        // Também ignora o texto próprio de campos editáveis e controles clicáveis.
+        if (!node.isEditable() && !node.isClickable()) {
+            CharSequence text = node.getText();
+            if (text != null && text.length() > 0) {
+                String value = text.toString().trim();
+                if (!value.isEmpty() && !out.toString().contains(value)) {
+                    if (out.length() > 0) out.append("\n");
+                    out.append(value);
+                }
             }
         }
-        for (int i = 0; i < node.getChildCount(); i++) collectText(node.getChild(i), out);
+
+        // Percorre os filhos mesmo quando o contêiner é clicável:
+        // a resposta pode estar em TextViews dentro dele.
+        for (int i = 0; i < node.getChildCount(); i++) {
+            collectText(node.getChild(i), out);
+        }
     }
 
     private String textAfterQuestion(String visible, String question) {
