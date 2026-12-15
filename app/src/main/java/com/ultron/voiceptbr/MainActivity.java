@@ -427,13 +427,21 @@ public class MainActivity extends Activity {
     }
 
     private String extractChatGPTQuestion(String spokenText) {
+        if (spokenText == null) return null;
         String lower = spokenText.toLowerCase(new Locale("pt", "BR"));
-        int at = lower.indexOf("chatgpt");
-        if (at < 0) return null;
-        String before = lower.substring(0, at);
+
+        // Aceita as formas mais comuns do reconhecimento de voz:
+        // "ChatGPT", "Chat GPT" e "chat de PT".
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                "chat\\s*(?:gpt|de\\s*pt)", java.util.regex.Pattern.CASE_INSENSITIVE);
+        java.util.regex.Matcher matcher = pattern.matcher(lower);
+        if (!matcher.find()) return null;
+
+        String before = lower.substring(0, matcher.start());
         if (!(before.contains("pergunte") || before.contains("perguntar")
                 || before.contains("pergunta") || before.contains("consulte"))) return null;
-        int start = at + "chatgpt".length();
+
+        int start = matcher.end();
         while (start < spokenText.length()
                 && (spokenText.charAt(start) == ':' || spokenText.charAt(start) == ','
                 || Character.isWhitespace(spokenText.charAt(start)))) start++;
