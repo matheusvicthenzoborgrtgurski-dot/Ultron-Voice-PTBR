@@ -2,6 +2,7 @@ package com.ultron.voiceptbr;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private TextView transcript;
     private Button listenButton;
+    private BroadcastReceiver wakeReceiver;
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private static final String ULTRON_API = "http://127.0.0.1:8000/v1/ultron/reply";
@@ -53,6 +55,19 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         buildScreen();
+        wakeReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                if (WakeWordService.ACTION_WAKE_DETECTED.equals(intent.getAction())) {
+                    status.setText("Ultron detectado. Faça sua pergunta...");
+                    beginListening();
+                }
+            }
+        };
+        registerReceiver(wakeReceiver, new android.content.IntentFilter(WakeWordService.ACTION_WAKE_DETECTED));
+        if (getIntent() != null && getIntent().getBooleanExtra("wake_detected", false)) {
+            getIntent().removeExtra("wake_detected");
+            beginListening();
+        }
         tts = new TextToSpeech(this, result -> {
             if (result == TextToSpeech.SUCCESS) {
                 int languageResult = tts.setLanguage(new Locale("pt", "BR"));
@@ -134,6 +149,21 @@ public class MainActivity extends Activity {
         listenParams.topMargin = 20;
         root.addView(listenButton, listenParams);
         listenButton.setOnClickListener(v -> beginListening());
+
+        Button backgroundButton = new Button(this);
+        backgroundButton.setText("ATIVAR ESCUTA COM TELA APAGADA");
+        LinearLayout.LayoutParams backgroundParams = new LinearLayout.LayoutParams(-1, -2);
+        backgroundParams.topMargin = 8;
+        root.addView(backgroundButton, backgroundParams);
+        backgroundButton.setOnClickListener(v -> {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 42);
+                return;
+            }
+            startService(new Intent(this, WakeWordService.class));
+            status.setText("Escuta em segundo plano ativada. Diga: Ultron.");
+        });
 
         Button modelButton = new Button(this);
         modelButton.setText("BAIXAR MODELO OFFLINE");
@@ -581,17 +611,36 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions,
                                            int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_AUDIO && grantResults.length > 0
+        if ((requestCode == REQUEST_AUDIO || requestCode == 42) && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            beginListening();
-        } else if (requestCode == REQUEST_AUDIO) {
+            if (requestCode == 42) {
+                startService(new Intent(this, WakeWordService.class));
+                status.setText("Escuta em segundo plano ativada. Diga: Ultron.");
+            } else {
+                beginListening();
+            }
+        } else if (requestCode == REQUEST_AUDIO || requestCode == 42) {
             status.setText("Permissão do microfone não concedida.");
             listenButton.setEnabled(true);
         }
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("wake_detected", false)) {
+            intent.removeExtra("wake_detected");
+            beginListening();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
+        if (wakeReceiver != null) {
+            try { unregisterReceiver(wakeReceiver); } catch (Exception ignored) { }
+            wakeReceiver = null;
+        }
         if (recognizer != null) {
             recognizer.destroy();
             recognizer = null;
