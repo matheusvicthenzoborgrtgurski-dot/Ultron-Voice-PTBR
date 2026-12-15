@@ -136,7 +136,7 @@ public class MainActivity extends Activity {
         listenButton.setOnClickListener(v -> beginListening());
 
         Button modelButton = new Button(this);
-        modelButton.setText("BAIXAR MODELO OFFLINE (31 MB)");
+        modelButton.setText("BAIXAR MODELO OFFLINE");
         LinearLayout.LayoutParams modelParams = new LinearLayout.LayoutParams(-1, -2);
         modelParams.topMargin = 8;
         root.addView(modelButton, modelParams);
