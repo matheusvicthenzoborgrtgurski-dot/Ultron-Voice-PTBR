@@ -156,6 +156,47 @@ public class MainActivity extends Activity {
             });
         });
 
+        Button testWakeButton = new Button(this);
+        testWakeButton.setText("TESTAR PALAVRA ULTRON (7 SEGUNDOS)");
+        LinearLayout.LayoutParams testParams = new LinearLayout.LayoutParams(-1, -2);
+        testParams.topMargin = 8;
+        root.addView(testWakeButton, testParams);
+        testWakeButton.setOnClickListener(v -> {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
+                status.setText("Permita o microfone e toque em testar novamente.");
+                return;
+            }
+            java.io.File modelDir = VoskModelInstaller.getModelDirectory(this);
+            if (!new java.io.File(modelDir, "final.mdl").isFile()
+                    && !new java.io.File(modelDir, "am/final.mdl").isFile()) {
+                status.setText("Instale primeiro o modelo offline.");
+                return;
+            }
+            testWakeButton.setEnabled(false);
+            listenButton.setEnabled(false);
+            transcript.setText("Teste offline iniciado. Diga: Ultron");
+            VoskWakeWordTester.test(this, new VoskWakeWordTester.Callback() {
+                @Override public void onStatus(String message) {
+                    status.setText(message);
+                }
+                @Override public void onFinished(boolean detected, String recognizedText) {
+                    status.setText(detected ? "Palavra ULTRON detectada!" :
+                            "Teste concluído. Não detectei Ultron.");
+                    transcript.setText("Reconhecimento offline: " +
+                            (recognizedText.isEmpty() ? "(nenhuma fala reconhecida)" : recognizedText));
+                    testWakeButton.setEnabled(true);
+                    listenButton.setEnabled(true);
+                }
+                @Override public void onError(Exception error) {
+                    status.setText("Erro no teste offline: " + error.getMessage());
+                    testWakeButton.setEnabled(true);
+                    listenButton.setEnabled(true);
+                }
+            });
+        });
+
         ScrollView scroll = new ScrollView(this);
         transcript = new TextView(this);
         transcript.setText("Sua transcrição aparecerá aqui.");
