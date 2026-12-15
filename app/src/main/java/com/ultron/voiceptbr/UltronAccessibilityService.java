@@ -19,6 +19,7 @@ public class UltronAccessibilityService extends AccessibilityService {
     private static volatile int chatStage = 0;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int sendAttempts = 0;
+    private int responseAttempts = 0;
 
     private final Runnable sendRunnable = new Runnable() {
         @Override public void run() {
@@ -27,7 +28,11 @@ public class UltronAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo send = root == null ? null : findSendButton(root);
             if (send != null && send.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 chatStage = 3;
+                responseAttempts = 0;
                 MainActivity.updateChatGPTStatus("Pergunta enviada ao ChatGPT. Aguardando a resposta...");
+                // Inicia a leitura por polling; não depende de o ChatGPT emitir outro evento.
+                handler.removeCallbacks(responseRunnable);
+                handler.postDelayed(responseRunnable, 6000);
                 return;
             }
             sendAttempts++;
@@ -45,13 +50,13 @@ public class UltronAccessibilityService extends AccessibilityService {
             if (chatStage != 3) return;
             AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root == null) {
-                handler.postDelayed(this, 2500);
+                retryResponseRead();
                 return;
             }
             String visible = collectAllText(root);
             String answer = textAfterQuestion(visible, pendingQuestion);
-            if (answer.length() < 2) {
-                handler.postDelayed(this, 3500);
+            if (answer.length() < 2 || isOnlyChatGPTInterfaceText(answer)) {
+                retryResponseRead();
                 return;
             }
             chatStage = 4;
@@ -115,11 +120,28 @@ public class UltronAccessibilityService extends AccessibilityService {
                     handler.postDelayed(sendRunnable, 900);
                 }
             }
-        } else if (chatStage == 3 && type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-            // Aguarda a tela estabilizar antes de ler a resposta visível.
-            handler.removeCallbacks(responseRunnable);
-            handler.postDelayed(responseRunnable, 9000);
         }
+    }
+
+    private void retryResponseRead() {
+        responseAttempts++;
+        if (responseAttempts >= 24) {
+            chatStage = 5;
+            MainActivity.updateChatGPTStatus(
+                    "O ChatGPT abriu, mas não consegui capturar a resposta. Deixe a resposta visível e tente novamente.");
+            return;
+        }
+        handler.postDelayed(responseRunnable, 2500);
+    }
+
+    private boolean isOnlyChatGPTInterfaceText(String answer) {
+        String normalized = Normalizer.normalize(answer.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim();
+        return normalized.isEmpty()
+                || normalized.equals("copiar")
+                || normalized.equals("editar")
+                || normalized.equals("compartilhar")
+                || normalized.equals("boa resposta");
     }
 
     private AccessibilityNodeInfo findEditable(AccessibilityNodeInfo node) {
