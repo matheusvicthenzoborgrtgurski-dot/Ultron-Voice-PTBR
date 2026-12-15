@@ -428,26 +428,31 @@ public class MainActivity extends Activity {
 
     private String extractChatGPTQuestion(String spokenText) {
         if (spokenText == null) return null;
-        String lower = spokenText.toLowerCase(new Locale("pt", "BR"));
+        String original = spokenText.trim();
+        String normalized = Normalizer.normalize(
+                original.toLowerCase(new Locale("pt", "BR")), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").trim();
 
-        // Aceita as formas mais comuns do reconhecimento de voz:
-        // "ChatGPT", "Chat GPT" e "chat de PT".
+        // Forma natural: "Ultron, qual é a capital da França?"
+        if (normalized.matches("^ultron(?:[,;:]?\\\\s+).+")) {
+            String question = original.replaceFirst("(?i)^\\\\s*ultron\\\\s*[,;:]?\\\\s*", "").trim();
+            return question.isEmpty() ? null : question;
+        }
+
+        // Mantém compatibilidade com o comando explícito antigo.
         java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-                "chat\\s*(?:gpt|de\\s*pt)", java.util.regex.Pattern.CASE_INSENSITIVE);
-        java.util.regex.Matcher matcher = pattern.matcher(lower);
+                "chat\\\\s*(?:gpt|de\\\\s*pt)", java.util.regex.Pattern.CASE_INSENSITIVE);
+        java.util.regex.Matcher matcher = pattern.matcher(original);
         if (!matcher.find()) return null;
-
-        String before = lower.substring(0, matcher.start());
+        String before = normalized.substring(0, Math.min(normalized.length(), matcher.start()));
         if (!(before.contains("pergunte") || before.contains("perguntar")
                 || before.contains("pergunta") || before.contains("consulte"))) return null;
-
         int start = matcher.end();
-        while (start < spokenText.length()
-                && (spokenText.charAt(start) == ':' || spokenText.charAt(start) == ','
-                || Character.isWhitespace(spokenText.charAt(start)))) start++;
-        String question = spokenText.substring(start).trim();
-        if (question.isEmpty()) return null;
-        return question;
+        while (start < original.length()
+                && (original.charAt(start) == ':' || original.charAt(start) == ','
+                || Character.isWhitespace(original.charAt(start)))) start++;
+        String question = original.substring(start).trim();
+        return question.isEmpty() ? null : question;
     }
 
     public static void deliverChatGPTAnswer(String answer) {
