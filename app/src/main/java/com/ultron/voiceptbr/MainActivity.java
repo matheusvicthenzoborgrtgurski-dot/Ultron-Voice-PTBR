@@ -59,6 +59,9 @@ public class MainActivity extends Activity {
                 int languageResult = tts.setLanguage(new Locale("pt", "BR"));
                 ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA
                         && languageResult != TextToSpeech.LANG_NOT_SUPPORTED;
+                if (ttsReady) {
+                    configureNaturalBrazilianVoice();
+                }
             }
         });
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -95,6 +98,35 @@ public class MainActivity extends Activity {
             }
             @Override public void onEvent(int eventType, Bundle params) { }
         });
+    }
+
+    // Prefere uma voz masculina brasileira quando o mecanismo TTS disponibiliza essa informação.
+    // Mantém a voz padrão do aparelho caso o nome da voz não identifique o gênero.
+    private void configureNaturalBrazilianVoice() {
+        if (tts == null) return;
+        tts.setSpeechRate(0.96f);
+        tts.setPitch(0.94f);
+
+        try {
+            android.speech.tts.Voice selected = null;
+            for (android.speech.tts.Voice voice : tts.getVoices()) {
+                Locale locale = voice.getLocale();
+                if (locale == null || !"pt".equalsIgnoreCase(locale.getLanguage())
+                        || !"BR".equalsIgnoreCase(locale.getCountry())) continue;
+
+                String name = voice.getName().toLowerCase(Locale.ROOT);
+                if (name.contains("male") || name.contains("masculino")) {
+                    if (selected == null || voice.getQuality() > selected.getQuality()) {
+                        selected = voice;
+                    }
+                }
+            }
+            if (selected != null) {
+                tts.setVoice(selected);
+            }
+        } catch (Exception ignored) {
+            // Compatibilidade: usa a voz brasileira padrão do mecanismo TTS.
+        }
     }
 
     private void buildScreen() {
