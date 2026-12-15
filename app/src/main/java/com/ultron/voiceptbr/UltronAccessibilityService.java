@@ -40,21 +40,23 @@ public class UltronAccessibilityService extends AccessibilityService {
         }
     };
 
-    private final Runnable responseRunnable = () -> {
-        if (chatStage != 3) return;
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) {
-            handler.postDelayed(responseRunnable, 2500);
-            return;
+    private final Runnable responseRunnable = new Runnable() {
+        @Override public void run() {
+            if (chatStage != 3) return;
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) {
+                handler.postDelayed(this, 2500);
+                return;
+            }
+            String visible = collectAllText(root);
+            String answer = textAfterQuestion(visible, pendingQuestion);
+            if (answer.length() < 2) {
+                handler.postDelayed(this, 3500);
+                return;
+            }
+            chatStage = 4;
+            MainActivity.deliverChatGPTAnswer(answer);
         }
-        String visible = collectAllText(root);
-        String answer = textAfterQuestion(visible, pendingQuestion);
-        if (answer.length() < 2) {
-            handler.postDelayed(responseRunnable, 3500);
-            return;
-        }
-        chatStage = 4;
-        MainActivity.deliverChatGPTAnswer(answer);
     };
 
     @Override
