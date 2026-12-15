@@ -11,10 +11,9 @@ import org.json.JSONObject;
 import org.vosk.Model;
 import org.vosk.Recognizer;
 
-import java.io.File;
 import java.io.IOException;
 
-/** Runs a short, user-started offline test for the wake word. */
+/** Runs a short, user-started offline diagnostic for the wake word. */
 public final class VoskWakeWordTester {
     public interface Callback {
         void onStatus(String message);
@@ -23,7 +22,7 @@ public final class VoskWakeWordTester {
     }
 
     private static final int SAMPLE_RATE = 16000;
-    private static final int TEST_DURATION_MS = 7000;
+    private static final int TEST_DURATION_MS = 9000;
 
     private VoskWakeWordTester() { }
 
@@ -39,52 +38,72 @@ public final class VoskWakeWordTester {
                         SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                         AudioFormat.ENCODING_PCM_16BIT);
                 if (minBuffer <= 0) throw new IOException("Não consegui preparar o microfone.");
-                int bufferSize = Math.max(minBuffer, 4096);
-                recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                int bufferSize = Math.max(minBuffer * 2, 8192);
+                recorder = new AudioRecord(MediaRecorder.AudioSource.MIC,
                         SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                         AudioFormat.ENCODING_PCM_16BIT, bufferSize);
                 if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
                     throw new IOException("Microfone indisponível. Feche outros apps que estejam gravando áudio.");
                 }
 
-                byte[] buffer = new byte[bufferSize];
-                String lastText = "";
+                byte[] buffer = new byte[4096];
+                String lastNonEmptyText = "";
                 boolean detected = false;
-                main.post(() -> callback.onStatus("Ouvindo por 7 segundos... diga: Ultron"));
+                main.post(() -> callback.onStatus("Ouvindo por 9 segundos... diga Ultron perto do microfone."));
                 recorder.startRecording();
                 long deadline = System.currentTimeMillis() + TEST_DURATION_MS;
                 while (System.currentTimeMillis() < deadline && !detected) {
                     int read = recorder.read(buffer, 0, buffer.length);
+                    if (read == AudioRecord.ERROR_INVALID_OPERATION
+                            || read == AudioRecord.ERROR_BAD_VALUE
+                            || read == AudioRecord.ERROR_DEAD_OBJECT) {
+                        throw new IOException("Falha ao ler o áudio do microfone (" + read + ").");
+                    }
                     if (read > 0) {
+                        String candidate;
                         if (recognizer.acceptWaveForm(buffer, read)) {
-                            lastText = extractText(recognizer.getResult());
+                            candidate = extractText(recognizer.getResult());
                         } else {
-                            lastText = extractText(recognizer.getPartialResult());
+                            candidate = extractText(recognizer.getPartialResult());
                         }
-                        String normalized = lastText.toLowerCase(java.util.Locale.ROOT)
-                                .replaceAll("[^a-záàâãéêíóôõúüç]", "");
-                        if (normalized.contains("ultron")) detected = true;
+                        if (!candidate.isEmpty()) lastNonEmptyText = candidate;
+                        if (matchesWakeWord(candidate) || matchesWakeWord(lastNonEmptyText)) {
+                            detected = true;
+                        }
                     }
                 }
-                if (!detected) {
-                    String finalText = extractText(recognizer.getFinalResult());
-                    if (!finalText.isEmpty()) lastText = finalText;
-                    String normalized = lastText.toLowerCase(java.util.Locale.ROOT)
-                            .replaceAll("[^a-záàâãéêíóôõúüç]", "");
-                    detected = normalized.contains("ultron");
+
+                String finalText = extractText(recognizer.getFinalResult());
+                if (!finalText.isEmpty()) lastNonEmptyText = finalText;
+                if (matchesWakeWord(finalText) || matchesWakeWord(lastNonEmptyText)) {
+                    detected = true;
                 }
+
                 final boolean found = detected;
-                final String text = lastText;
+                final String text = lastNonEmptyText;
                 main.post(() -> callback.onFinished(found, text));
             } catch (Exception e) {
                 main.post(() -> callback.onError(e));
             } finally {
                 if (recorder != null) {
-                    try { recorder.stop(); } catch (Exception ignored) { }
+                    try {
+                        if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
+                            recorder.stop();
+                        }
+                    } catch (Exception ignored) { }
                     recorder.release();
                 }
             }
         }, "ultron-wakeword-test").start();
+    }
+
+    private static boolean matchesWakeWord(String text) {
+        String normalized = text == null ? "" : text.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-záàâãéêíóôõúüç]", "");
+        // Accept common Portuguese speech-recognition renderings of the name.
+        return normalized.contains("ultron")
+                || normalized.contains("ultrao")
+                || normalized.contains("altron");
     }
 
     private static String extractText(String json) {
